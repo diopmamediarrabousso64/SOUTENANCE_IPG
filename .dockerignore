@@ -1,0 +1,6 @@
+node_modules
+data/medicare.db
+data/medicare.db-wal
+data/medicare.db-shm
+data/.secret
+.git

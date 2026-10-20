@@ -1,0 +1,17 @@
+{
+  "name": "medicare-pro",
+  "version": "1.0.0",
+  "description": "MediCare Pro - Système de gestion hospitalière (périmètre principal du mémoire L3)",
+  "main": "server/index.js",
+  "scripts": {
+    "start": "node server/seed.js && node server/index.js",
+    "seed": "node server/seed.js --reset",
+    "test": "node --test test/api.test.js"
+  },
+  "engines": {
+    "node": ">=22.5"
+  },
+  "dependencies": {
+    "pg": "^8.12.0"
+  }
+}
