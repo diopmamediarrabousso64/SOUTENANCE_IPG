@@ -1,64 +1,337 @@
-# MediCare Pro
+# 🏥 MediCare Pro
 
-Application de gestion hospitalière (périmètre principal du mémoire de Licence 3), développée à partir du rapport de modélisation UML : 6 acteurs, 21 classes, 7 fonctionnalités.
+> **Système de gestion hospitalière** — Projet de soutenance L3, Institut Polytechnique de Guinée (IPG)
 
-Aucune dépendance externe : Node.js 22.5 ou plus récent suffit (serveur HTTP et SQLite intégrés à Node).
+Application web full-stack de gestion hospitalière, développée à partir du rapport de modélisation UML : **6 acteurs, 21 classes, 7 fonctionnalités**. Backend en **Node.js** (HTTP natif, sans framework), base de données **PostgreSQL 16**.
 
-## Démarrage
+---
+
+## 📋 Table des matières
+
+- [Fonctionnalités](#-fonctionnalités)
+- [Architecture technique](#-architecture-technique)
+- [Prérequis](#-prérequis)
+- [Démarrage rapide — Docker](#-démarrage-rapide-docker--recommandé)
+- [Démarrage local — sans Docker](#-démarrage-local-sans-docker)
+- [Variables d'environnement](#-variables-denvironnement)
+- [Comptes de démonstration](#-comptes-de-démonstration)
+- [API REST](#-api-rest)
+- [Tests](#-tests)
+- [Structure du projet](#-structure-du-projet)
+- [Correspondance UML](#-correspondance-avec-le-rapport-uml)
+- [Sécurité](#-sécurité)
+
+---
+
+## ✨ Fonctionnalités
+
+| Module | Description |
+|---|---|
+| 🔐 **Authentification** | Connexion par email/mot de passe, JWT signé HMAC-SHA256, inscription patient |
+| 👥 **Gestion des utilisateurs** | 6 rôles : Patient, Médecin, Infirmier, Pharmacien, Comptable, Administrateur |
+| 📅 **Rendez-vous** | Planification, confirmation, report, annulation, vérification de disponibilité en temps réel |
+| 🩺 **Consultations** | Création du compte-rendu, diagnostic, notes cliniques |
+| 📹 **Téléconsultation** | Session vidéo via **Jitsi Meet** (iframe), messagerie en session, partage de documents |
+| 📁 **Dossier médical** | Allergies, antécédents, historique des consultations, groupe sanguin |
+| 💊 **Prescriptions** | Création par le médecin, génération d'ordonnance, délivrance par le pharmacien |
+| 🧾 **Facturation** | Émission de factures, prestations, suivi des paiements |
+| 🛡️ **Contrôle d'accès RBAC** | 14 permissions granulaires, vérifiées à chaque requête |
+| 📊 **Tableau de bord** | Vue personnalisée selon le rôle connecté |
+
+---
+
+## 🏗️ Architecture technique
+
+```
+medicare-pro/
+├── server/
+│   ├── index.js      # Serveur HTTP natif Node.js + toutes les routes REST
+│   ├── db.js         # Couche d'accès PostgreSQL (pg), schéma SQL et migrations
+│   ├── seed.js       # Données de démonstration (rôles, permissions, utilisateurs)
+│   └── auth.js       # Hachage PBKDF2, signature et vérification JWT
+├── public/
+│   ├── index.html    # SPA — point d'entrée
+│   ├── app.js        # Interface utilisateur (JS vanilla, grille bento)
+│   └── app.css       # Styles CSS (mobile-first)
+├── test/
+│   └── api.test.js   # Tests de bout en bout (Node.js built-in test runner)
+├── Dockerfile
+└── docker-compose.yml
+```
+
+**Stack :**
+- **Runtime** : Node.js ≥ 22.5 — serveur HTTP, crypto et fs **natifs**, zéro framework
+- **Base de données** : PostgreSQL 16 via `node-postgres` (`pg`)
+- **Authentification** : JWT maison (HMAC-SHA256) + PBKDF2 pour les mots de passe
+- **Frontend** : SPA HTML/CSS/JS vanilla (pas de build nécessaire)
+- **Visioconférence** : Jitsi Meet intégré en iframe
+
+---
+
+## ✅ Prérequis
+
+### Avec Docker (recommandé)
+- [Docker Desktop](https://www.docker.com/products/docker-desktop) ≥ 20 (inclut Docker Compose)
+
+### Sans Docker
+- [Node.js](https://nodejs.org/) ≥ 22.5
+- [PostgreSQL](https://www.postgresql.org/) ≥ 14, démarré localement sur le port `5432`
+
+---
+
+## 🐳 Démarrage rapide — Docker (recommandé)
+
+> Lance **automatiquement** PostgreSQL et l'application, sans rien installer d'autre.
 
 ```bash
-npm start            # initialise la base de démonstration au premier lancement, puis démarre sur http://localhost:3000
-npm run seed         # réinitialise la base avec les données de démonstration
-npm test             # 7 scénarios de bout en bout (API)
+# Cloner le projet
+git clone <url-du-repo>
+cd medicare-pro
+
+# Démarrer (base de données + application)
+docker compose up --build
 ```
 
-Variables d'environnement : `PORT` (défaut 3000), `JITSI_DOMAIN` (défaut `meet.jit.si`). Node affiche un avertissement « SQLite is an experimental feature » : c'est normal.
+L'application est accessible sur : **http://localhost:3000**
 
-## Comptes de démonstration (mot de passe : `medicare123`)
+```bash
+# Arrêter
+docker compose down
 
-| Rôle | E-mail |
-|---|---|
-| Médecin | medecin@medicare.pro (autre : medecin2@medicare.pro) |
-| Patient | patient@medicare.pro (autres : patient2/3/4@medicare.pro) |
-| Infirmier | infirmier@medicare.pro |
-| Pharmacien | pharmacien@medicare.pro |
-| Comptable | comptable@medicare.pro |
-| Administrateur | admin@medicare.pro |
+# Repartir d'une base totalement vide
+docker compose down -v && docker compose up --build
+```
 
-## Correspondance avec le rapport UML
+---
 
-| Fonctionnalité | Cas d'utilisation couverts | Où |
+## 💻 Démarrage local — sans Docker
+
+> ⚠️ PostgreSQL doit être **installé et démarré** avant de lancer l'application.
+
+### 1. Créer la base de données
+
+```sql
+-- Dans psql ou pgAdmin :
+CREATE USER medicare WITH PASSWORD 'medicare_secret';
+CREATE DATABASE medicare OWNER medicare;
+```
+
+### 2. Installer les dépendances
+
+```bash
+npm install
+```
+
+### 3. Démarrer l'application
+
+```bash
+npm start
+```
+
+Cette commande initialise le schéma, insère les données de démonstration (si la base est vide), puis démarre le serveur sur **http://localhost:3000**.
+
+### 4. Réinitialiser les données de démonstration
+
+```bash
+npm run seed
+```
+
+---
+
+## ⚙️ Variables d'environnement
+
+| Variable | Défaut | Description |
 |---|---|---|
-| Authentification et accès | Se connecter ; Gérer les rôles et permissions ; Contrôler les permissions | `server/auth.js`, `POST /api/login`, page Rôles |
-| Patient et dossier médical | Consulter dossier (Patient, Infirmier) ; Consulter et compléter (Médecin) | `GET /api/patients/:id/dossier`, `POST …/dossier/completer` |
-| Rendez-vous et consultations | Prendre / suivre / gérer les rendez-vous ; Réaliser une consultation | `/api/rdv` (type `consultation` ou `teleconsultation`, confirmer, reporter, annuler, rappel), `/api/consultations`, page « Mes rendez-vous » du médecin |
-| Prescriptions et ordonnances | Créer une prescription ; Générer une ordonnance ; Consulter ; Traiter | `/api/prescriptions` |
-| Facturation simplifiée | Créer une facture ; Associer une prestation ; Consulter ; Suivre le statut | `/api/factures` |
-| Administration des utilisateurs | Créer, consulter, modifier, supprimer/désactiver un compte | `/api/utilisateurs` |
-| Téléconsultation | Démarrer ; Participer ; Communiquer à distance ; Échanger des documents | `/api/tele` |
+| `DATABASE_URL` | `postgres://medicare:medicare_secret@localhost:5432/medicare` | URL de connexion PostgreSQL |
+| `PORT` | `3000` | Port d'écoute du serveur HTTP |
+| `MEDICARE_SECRET` | *(généré automatiquement en dev)* | Clé secrète pour signer les tokens JWT |
+| `JITSI_DOMAIN` | `meet.jit.si` | Domaine Jitsi pour les téléconsultations |
 
-Les deux diagrammes de séquence sont rejoués par les tests : prise et suivi d'un rendez-vous (vérification de la disponibilité du médecin, planification, rappel, statut) et consultation médicale avec dossier (consulter, enregistrer, compte rendu, compléter).
+> ⚠️ **En production**, définissez `MEDICARE_SECRET` avec une chaîne aléatoire d'au moins 32 caractères et passez en HTTPS.
 
-## Choix d'implémentation à connaître
+---
 
-- **Classes et tables** : une table par classe du diagramme. La spécialisation d'`Utilisateur` utilise une table commune plus une table par sous-classe portant ses attributs propres. `Teleconsultation` est une table liée 1-1 à `Consultation`. Les compositions (Patient–Dossier, Dossier–Allergie/Antécédent, Prescription–Ligne) sont en `ON DELETE CASCADE` ; l'agrégation Facture–Prestation est en `ON DELETE SET NULL`.
-- **Écarts avec le diagramme de classes** : une table de support `tele_messages` porte le cas « Communiquer à distance », une table `infirmier_consulte` journalise l'association Infirmier–Dossier (*/*), et `Role` est une entité à part.
-- **Désactivation plutôt que suppression** : « Supprimer/Désactiver un utilisateur » désactive le compte pour préserver l'historique médical. Le jeton d'un compte désactivé est refusé immédiatement.
-- **Permissions** : vérifiées côté serveur à chaque requête. Modifier les permissions d'un rôle (page Rôles) prend effet tout de suite. Un patient ne peut accéder qu'à son propre dossier, ses rendez-vous, ordonnances et factures.
-- **Dispensation** : conformément au périmètre, le pharmacien consulte et traite les prescriptions, sans gestion de stock ni dispensation.
-- **Téléconsultation** : messages et échange de fichiers (5 Mo max, stockés dans `data/uploads`), plus la visioconférence **Jitsi Meet intégrée en `iframe`** (`https://meet.jit.si/medicare-pro-{lienSession}`). Le nom de salle utilise le lien de session aléatoire de la consultation (et non son numéro, devinable) et n'est transmis qu'au médecin et au patient concernés. Le serveur Jitsi est configurable avec la variable `JITSI_DOMAIN` (serveur auto-hébergé ou JaaS) ; la CSP n'autorise l'iframe que pour ce domaine. **Limite connue** : sur le serveur public `meet.jit.si`, un appel intégré est coupé au bout de 5 minutes (usage « démo ») ; le bouton « Ouvrir dans un onglet » permet un appel sans limite. Les flux audio/vidéo transitent par le serveur Jitsi, pas par MediCare Pro.
+## 👤 Comptes de démonstration
 
-## Sécurité
+Mot de passe commun : **`medicare123`**
 
-Mots de passe hachés (scrypt), jetons de session signés HMAC valables 8 h, requêtes SQL paramétrées, en-têtes de sécurité (CSP stricte), affichage des données par `textContent`. Le secret de signature est généré dans `data/.secret` (ou fourni par `MEDICARE_SECRET`).
+| Rôle | Email |
+|---|---|
+| 👨‍⚕️ Médecin | `medecin@medicare.pro` (autre : `medecin2@medicare.pro`) |
+| 🤒 Patient | `patient@medicare.pro` (autres : `patient2/3/4@medicare.pro`) |
+| 👩‍⚕️ Infirmier | `infirmier@medicare.pro` |
+| 💊 Pharmacien | `pharmacien@medicare.pro` |
+| 🧾 Comptable | `comptable@medicare.pro` |
+| 🔧 Administrateur | `admin@medicare.pro` |
 
-**Avant tout usage réel avec des données de santé** : mettre l'application derrière HTTPS, changer tous les mots de passe de démonstration, définir `MEDICARE_SECRET`, ajouter une limitation des tentatives de connexion, une journalisation d'audit et une sauvegarde de `data/`. Les exigences légales applicables aux données de santé (hébergement agréé, consentement, etc.) restent à traiter.
+---
 
-## Structure
+## 🔌 API REST
+
+Toutes les routes (sauf `/api/login` et `/api/inscription`) nécessitent :
 
 ```
-server/   db.js (schéma) · auth.js · seed.js · index.js (API + fichiers statiques)
-public/   index.html · app.css · app.js (interface mobile-first, grille bento)
-test/     api.test.js
-data/     base SQLite et pièces jointes (créés au lancement)
+Authorization: Bearer <token>
 ```
+
+### Authentification
+
+| Méthode | Route | Description |
+|---|---|---|
+| `POST` | `/api/login` | Connexion — retourne un token JWT |
+| `POST` | `/api/inscription` | Inscription d'un nouveau patient |
+| `POST` | `/api/logout` | Déconnexion |
+| `GET` | `/api/me` | Profil de l'utilisateur connecté |
+| `PUT` | `/api/me` | Mise à jour du profil |
+
+### Tableau de bord
+
+| Méthode | Route | Description |
+|---|---|---|
+| `GET` | `/api/dashboard` | Vue personnalisée selon le rôle |
+
+### Patients & Dossiers médicaux
+
+| Méthode | Route | Description |
+|---|---|---|
+| `GET` | `/api/patients` | Liste des patients |
+| `GET` | `/api/medecins` | Liste des médecins |
+| `GET` | `/api/patients/:id/dossier` | Dossier médical complet |
+| `POST` | `/api/patients/:id/dossier/completer` | Ajouter allergie / antécédent / groupe sanguin |
+
+### Rendez-vous
+
+| Méthode | Route | Description |
+|---|---|---|
+| `GET` | `/api/rdv` | Liste des rendez-vous |
+| `POST` | `/api/rdv` | Planifier un rendez-vous (`type` : `consultation` ou `teleconsultation`) |
+| `GET` | `/api/rdv/disponibilite` | Vérifier la disponibilité d'un médecin |
+| `POST` | `/api/rdv/:id/confirmer` | Confirmer |
+| `POST` | `/api/rdv/:id/annuler` | Annuler |
+| `POST` | `/api/rdv/:id/reporter` | Reporter |
+| `POST` | `/api/rdv/:id/rappel` | Marquer le rappel comme envoyé |
+
+### Consultations
+
+| Méthode | Route | Description |
+|---|---|---|
+| `GET` | `/api/consultations` | Liste des consultations d'un patient |
+| `POST` | `/api/consultations` | Créer une consultation |
+| `PUT` | `/api/consultations/:id` | Mettre à jour le compte-rendu |
+
+### Téléconsultations
+
+| Méthode | Route | Description |
+|---|---|---|
+| `GET` | `/api/tele/:id` | Infos de session (lien Jitsi) |
+| `POST` | `/api/tele/:id/terminer` | Terminer la session |
+| `GET` | `/api/tele/:id/messages` | Messages de la session |
+| `POST` | `/api/tele/:id/messages` | Envoyer un message |
+| `POST` | `/api/tele/:id/documents` | Uploader un document |
+
+### Prescriptions
+
+| Méthode | Route | Description |
+|---|---|---|
+| `GET` | `/api/prescriptions` | Liste des prescriptions |
+| `POST` | `/api/prescriptions` | Créer une prescription |
+| `POST` | `/api/prescriptions/:id/ordonnance` | Générer l'ordonnance |
+| `POST` | `/api/prescriptions/:id/traiter` | Traiter (délivrance pharmacien) |
+
+### Facturation
+
+| Méthode | Route | Description |
+|---|---|---|
+| `GET` | `/api/factures` | Liste des factures |
+| `POST` | `/api/factures` | Créer une facture |
+| `POST` | `/api/factures/:id/prestations` | Ajouter une prestation |
+| `POST` | `/api/factures/:id/payer` | Marquer comme payée |
+
+### Administration
+
+| Méthode | Route | Description |
+|---|---|---|
+| `GET` | `/api/utilisateurs` | Liste des utilisateurs |
+| `POST` | `/api/utilisateurs` | Créer un utilisateur |
+| `PUT` | `/api/utilisateurs/:id` | Modifier un utilisateur |
+| `POST` | `/api/utilisateurs/:id/toggle` | Activer / désactiver un compte |
+| `GET` | `/api/roles` | Liste des rôles et permissions |
+
+---
+
+## 🧪 Tests
+
+Tests de bout en bout avec le **test runner natif de Node.js** (aucune dépendance externe) :
+
+```bash
+npm test
+```
+
+Scénarios couverts :
+- Authentification (refus mauvais identifiants, protection des routes)
+- Gestion des rendez-vous (planification, confirmation, conflit de créneaux)
+- Téléconsultation (démarrage, messagerie, clôture)
+- Prescriptions et ordonnances
+- Facturation
+
+---
+
+## 📁 Structure du projet
+
+```
+medicare-pro/
+├── public/                 # Frontend SPA (servi statiquement par Node)
+│   ├── index.html
+│   ├── app.js              # Interface (JS vanilla, grille bento, mobile-first)
+│   └── app.css
+├── server/                 # Backend Node.js
+│   ├── index.js            # Serveur HTTP + toutes les routes REST
+│   ├── db.js               # Accès PostgreSQL + schéma SQL
+│   ├── seed.js             # Données de démonstration
+│   └── auth.js             # JWT + PBKDF2
+├── test/
+│   └── api.test.js
+├── data/
+│   └── uploads/            # Documents uploadés en téléconsultation
+├── Dockerfile              # Image node:22-alpine
+├── docker-compose.yml      # app + PostgreSQL 16
+└── package.json
+```
+
+---
+
+## 📐 Correspondance avec le rapport UML
+
+| Fonctionnalité | Cas d'utilisation couverts | Implémentation |
+|---|---|---|
+| Authentification & accès | Se connecter ; Gérer les rôles/permissions | `server/auth.js`, `POST /api/login`, page Rôles |
+| Patient & dossier médical | Consulter (Patient, Infirmier) ; Compléter (Médecin) | `GET /api/patients/:id/dossier`, `POST …/dossier/completer` |
+| Rendez-vous & consultations | Prendre, gérer, confirmer, reporter, annuler ; Réaliser | `/api/rdv`, `/api/consultations` |
+| Prescriptions & ordonnances | Créer ; Générer ordonnance ; Consulter ; Traiter | `/api/prescriptions` |
+| Facturation | Créer facture ; Ajouter prestation ; Payer | `/api/factures` |
+| Administration utilisateurs | Créer, modifier, désactiver | `/api/utilisateurs` |
+| Téléconsultation | Démarrer ; Participer ; Messagerie ; Documents | `/api/tele` |
+
+**Choix d'implémentation notables :**
+- Une table par classe du diagramme ; spécialisation d'`Utilisateur` par tables séparées par sous-type
+- Compositions en `ON DELETE CASCADE`, agrégation Facture–Prestation en `ON DELETE SET NULL`
+- Table `tele_messages` pour « Communiquer à distance », `infirmier_consulte` pour l'association Infirmier–Dossier
+- Désactivation du compte (pas suppression) pour préserver l'historique médical
+- Jitsi Meet : limite de 5 min sur `meet.jit.si` public en iframe ; configurer `JITSI_DOMAIN` pour un serveur auto-hébergé ou JaaS sans limite
+
+---
+
+## 🔒 Sécurité
+
+- Mots de passe hachés avec **PBKDF2** (SHA-256, 100 000 itérations, sel aléatoire 32 octets)
+- Tokens **JWT** signés HMAC-SHA256, validité 8 heures
+- Contrôle d'accès **RBAC** granulaire : 14 permissions, 6 rôles, vérification à chaque requête
+- Rate-limiting sur l'inscription (8 tentatives / 15 min par IP)
+- Validation stricte des entrées ; requêtes SQL entièrement paramétrées
+- En-têtes de sécurité HTTP (CSP stricte, pas d'iframe tiers hors Jitsi configuré)
+
+> ⚠️ Avant tout usage réel avec des données de santé : HTTPS obligatoire, changer tous les mots de passe de démonstration, définir `MEDICARE_SECRET`, ajouter une journalisation d'audit et respecter les exigences légales applicables (hébergement agréé, consentement, etc.).
+
+---
+
+*Projet académique — Soutenance L3, Institut Polytechnique de Guinée (IPG)*
