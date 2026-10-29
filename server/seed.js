@@ -2,6 +2,7 @@
 // Données de démonstration. Usage : node server/seed.js [--reset]
 const { pool, initSchema } = require('./db');
 const { hashPassword } = require('./auth');
+const { applyPermissions, seedDemo } = require('./secondaires/schema');
 
 async function main() {
   await initSchema();
@@ -9,7 +10,8 @@ async function main() {
   if (process.argv.includes('--reset')) {
     console.log('Remise à zéro de la base...');
     await pool.query(`
-      TRUNCATE infirmier_consulte, prestation, facture, ligne_prescription, prescription,
+      TRUNCATE mouvement_stock, resultat_analyse, hospitalisation_suivi, hospitalisation, lit, chambre,
+               infirmier_consulte, prestation, facture, ligne_prescription, prescription,
                medicament, document, tele_messages, teleconsultation, consultation,
                rendez_vous, allergie, antecedent, dossier_medical,
                pharmacien, infirmier, medecin, patient,
@@ -164,6 +166,10 @@ async function main() {
     }
     await facture(P[0].id, 'FAC-2026-0001', 'payee', [['Consultation de médecine interne', 'Consultation', 15000]]);
     await facture(P[3].id, 'FAC-2026-0002', 'emise', [['Consultation de cardiologie', 'Consultation', 20000], ['Électrocardiogramme', 'Examen', 12000]]);
+
+    // Fonctionnalités secondaires : permissions des nouveaux modules + données de démonstration
+    await applyPermissions(client);
+    await seedDemo(client);
 
     await client.query('COMMIT');
     console.log('Base initialisée. Comptes de démonstration (mot de passe : medicare123) :');

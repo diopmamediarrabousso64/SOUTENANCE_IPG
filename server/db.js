@@ -88,6 +88,8 @@ async function initSchema() {
       CHECK ("typeRdv" IN ('consultation','teleconsultation'))
     `);
   }
+  // Fonctionnalités secondaires (hospitalisations, lits, analyses, stock) : schéma, permissions, données de démonstration.
+  await require('./secondaires/schema').migrate(pool);
 }
 
 // Schéma PostgreSQL (adapté du schéma SQLite original)
@@ -148,6 +150,7 @@ CREATE TABLE IF NOT EXISTS dossier_medical (
   "groupeSanguin" TEXT,
   "dateMiseAJour" TEXT NOT NULL
 );
+
 CREATE TABLE IF NOT EXISTS allergie (
   "idAllergie" SERIAL PRIMARY KEY,
   "idDossier" INTEGER NOT NULL REFERENCES dossier_medical("idDossier") ON DELETE CASCADE,
