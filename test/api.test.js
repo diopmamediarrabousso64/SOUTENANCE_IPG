@@ -68,10 +68,10 @@ test("séquence 1 : prise d'un rendez-vous, conflit de créneau, rappel, suivi",
   assert.equal((await api('POST', '/api/rdv', p2.token, { idMedecin: med.idUtilisateur, dateHeure: date, motif: 'Même créneau' })).status, 409);
   assert.equal((await api('POST', '/api/rdv', p.token, { idMedecin: med.idUtilisateur, dateHeure: future(-3), motif: 'Passé' })).status, 400);
   const inf = await login('infirmier@medicare.pro');
-  assert.equal((await api('POST', `/api/rdv/${r.data.idRdv}/rappel`, inf.token)).data.rappelEnvoye, 1);
+  assert.equal((await api('POST', `/api/rdv/${r.data.idRdv}/rappel`, inf.token)).data.rappelEnvoye, true);
   assert.equal((await api('POST', `/api/rdv/${r.data.idRdv}/rappel`, p.token)).status, 403);
   const suivi = (await api('GET', '/api/rdv', p.token)).data;
-  assert.ok(suivi.some((x) => x.idRdv === r.data.idRdv && x.rappelEnvoye === 1));
+  assert.ok(suivi.some((x) => x.idRdv === r.data.idRdv && x.rappelEnvoye === true));
 });
 
 test('séquence 2 : consultation, compte rendu, dossier complété, prescription, ordonnance, traitement', async () => {
