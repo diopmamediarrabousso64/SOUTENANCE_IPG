@@ -35,8 +35,32 @@ Application web full-stack de gestion hospitalière, développée à partir du r
 | 📁 **Dossier médical** | Allergies, antécédents, historique des consultations, groupe sanguin |
 | 💊 **Prescriptions** | Création par le médecin, génération d'ordonnance, délivrance par le pharmacien |
 | 🧾 **Facturation** | Émission de factures, prestations, suivi des paiements |
-| 🛡️ **Contrôle d'accès RBAC** | 14 permissions granulaires, vérifiées à chaque requête |
+| 🛡️ **Contrôle d'accès RBAC** | 26 permissions granulaires (14 principales + 12 secondaires), vérifiées à chaque requête |
 | 📊 **Tableau de bord** | Vue personnalisée selon le rôle connecté |
+
+### Dossier médical enrichi
+
+| Section | Contenu |
+|---|---|
+| **1.1 Informations générales** | Nom, prénom, date de naissance (et âge), sexe, téléphone, adresse, e-mail, **personne à contacter** (nom, lien, téléphone). Modifiable par le patient (ses propres informations) et par le médecin. Les champs vides affichent « À renseigner ». |
+| **1.2 Antécédents médicaux** | Type (médical, chirurgical, hospitalisation, familial, autre), description, date de diagnostic (année ou date complète) et observation du médecin. |
+| **1.3 Allergies et intolérances** | Type (médicamenteuse, alimentaire, autre), réaction, gravité, date de déclaration, source (patient, médecin, document médical) et statut **confirmée / suspectée**. Statuts globaux : *aucune allergie connue* et *information non renseignée*. |
+| **1.4 Constantes vitales** | Température, tension, fréquences cardiaque et respiratoire, saturation, poids, taille (+ IMC indicatif), chacune avec date, auteur et contexte. Saisie par médecin et infirmier ; **graphiques d'évolution** (poids, tension, température, etc.) filtrables sur 3 mois, 6 mois, 1 an ou tout l'historique, et historique détaillé. |
+
+Le résumé imprimable du dossier reprend ces informations. Le schéma, les permissions (`constante.consulter`, `constante.saisir`) et les données de démonstration sont créés automatiquement au démarrage, y compris sur une base existante.
+
+### Fonctionnalités secondaires (hors périmètre obligatoire du mémoire)
+
+| Module | Description |
+|---|---|
+| 🛏️ **Hospitalisations** | Admission, suivi (observations + constantes : température, pouls, tension, SpO₂), changement de lit, sortie avec résumé. Un patient n'a qu'un séjour actif, un lit n'accueille qu'un séjour actif (garanti par index uniques). |
+| 🏨 **Chambres et lits** | Plan des lits, affectation simple (pas d'algorithme de disponibilité), lit hors service, ajout de chambres/lits par l'administrateur. |
+| 💊 **Pharmacie complémentaire** | Stock et seuils d'alerte, mouvements (entrée, sortie, inventaire), délivrance qui décrémente le stock (partielle si rupture) et suivi des ordonnances dispensées. |
+| 🧪 **Résultats d'analyses** | Saisie par médecin/infirmier, consultation par le patient concerné, interprétation normal / anormal / critique, filtre sur les résultats anormaux. |
+| 📈 **Statistiques** | Indicateurs simples selon le rôle (administrateur, médecin, comptable) : rendez-vous, consultations, occupation des lits, facturation. |
+| 🖨️ **Documents administratifs** | Impression / PDF : ordonnance, facture, compte rendu, historique, résumé du dossier, résultats d'analyses, attestation et bulletin de sortie. Exports CSV (compatibles Excel). |
+
+Ces modules s'ajoutent sans toucher aux 7 fonctionnalités principales : schéma, permissions et données de démonstration sont créés automatiquement au démarrage (idempotent, y compris sur une base existante).
 
 ---
 
@@ -47,14 +71,22 @@ medicare-pro/
 ├── server/
 │   ├── index.js      # Serveur HTTP natif Node.js + toutes les routes REST
 │   ├── db.js         # Couche d'accès PostgreSQL (pg), schéma SQL et migrations
+│   ├── secondaires/  # Fonctionnalités secondaires (schema.js, routes.js)
+│   ├── dossier/      # Dossier médical enrichi (schema.js, routes.js)
 │   ├── seed.js       # Données de démonstration (rôles, permissions, utilisateurs)
 │   └── auth.js       # Hachage PBKDF2, signature et vérification JWT
 ├── public/
 │   ├── index.html    # SPA — point d'entrée
 │   ├── app.js        # Interface utilisateur (JS vanilla, grille bento)
-│   └── app.css       # Styles CSS (mobile-first)
+│   ├── app.css       # Styles CSS (mobile-first)
+│   ├── secondaires.js  # Interface des fonctionnalités secondaires
+│   ├── secondaires.css
+│   ├── dossier.js, dossier.css  # Dossier médical enrichi
+│   └── theme.js, theme.css      # Mode clair / sombre
 ├── test/
-│   └── api.test.js   # Tests de bout en bout (Node.js built-in test runner)
+│   ├── api.test.js   # Tests de bout en bout (Node.js built-in test runner)
+│   ├── secondaires.test.js
+│   └── dossier.test.js
 ├── Dockerfile
 └── docker-compose.yml
 ```
@@ -247,6 +279,38 @@ Authorization: Bearer <token>
 | `POST` | `/api/factures/:id/prestations` | Ajouter une prestation |
 | `POST` | `/api/factures/:id/payer` | Marquer comme payée |
 
+### Dossier médical enrichi
+
+| Méthode | Route | Description |
+|---|---|---|
+| `PUT` | `/api/patients/:id/informations` | Modifier les informations générales et la personne à contacter |
+| `POST` | `/api/patients/:id/dossier/completer` | Groupe sanguin, allergie (type, statut, source), antécédent (observation), statut « aucune allergie connue » |
+| `POST` | `/api/allergies/:id/statut` | Confirmer ou rétrograder une allergie (`confirmee` / `suspectee`) |
+| `GET` / `POST` | `/api/patients/:id/constantes` | Historique des mesures / enregistrer une prise de constantes |
+
+### Fonctionnalités secondaires
+
+| Méthode | Route | Description |
+|---|---|---|
+| `GET` / `POST` | `/api/chambres` | Plan des chambres et lits / créer une chambre |
+| `POST` | `/api/chambres/:id/lits` | Ajouter un lit à une chambre |
+| `GET` | `/api/lits?disponibles=1` | Lits (libres et en service) |
+| `POST` | `/api/lits/:id/actif` | Mettre un lit hors service / en service |
+| `GET` / `POST` | `/api/hospitalisations` | Liste (filtres `statut`, `patient`) / admission |
+| `GET` | `/api/hospitalisations/:id` | Détail et suivi d'un séjour |
+| `POST` | `/api/hospitalisations/:id/affecter` | Affecter ou changer de lit |
+| `POST` | `/api/hospitalisations/:id/suivi` | Ajouter une observation (constantes facultatives) |
+| `POST` | `/api/hospitalisations/:id/sortie` | Clôturer avec résumé de sortie (médecin) |
+| `GET` | `/api/pharmacie/stock` | Catalogue et état du stock |
+| `POST` | `/api/pharmacie/medicaments` | Ajouter un médicament |
+| `POST` | `/api/pharmacie/medicaments/:id/mouvement` | Entrée, sortie ou inventaire |
+| `GET` | `/api/pharmacie/mouvements` · `/delivrances` | Historique des mouvements / ordonnances dispensées |
+| `GET` / `POST` | `/api/analyses` | Résultats d'un patient / enregistrer un résultat |
+| `GET` | `/api/statistiques` | Indicateurs et graphiques selon le rôle |
+| `GET` | `/api/export` · `/api/export/:type` | Exports disponibles / téléchargement CSV |
+
+> `POST /api/prescriptions/:id/traiter` délivre désormais les médicaments : le stock est décrémenté et la délivrance tracée.
+
 ### Administration
 
 | Méthode | Route | Description |
@@ -261,7 +325,7 @@ Authorization: Bearer <token>
 
 ## 🧪 Tests
 
-Tests de bout en bout avec le **test runner natif de Node.js** (aucune dépendance externe) :
+Tests de bout en bout avec le **test runner natif de Node.js** (aucune dépendance externe). Ils **réinitialisent** la base désignée par `DATABASE_URL` : utilisez une base de test (ex. `postgres://medicare:medicare_secret@localhost:5432/medicare_test`).
 
 ```bash
 npm test
@@ -273,6 +337,7 @@ Scénarios couverts :
 - Téléconsultation (démarrage, messagerie, clôture)
 - Prescriptions et ordonnances
 - Facturation
+- Fonctionnalités secondaires : hospitalisations (lit unique, patient unique), pharmacie (stock, délivrance partielle), analyses, statistiques, exports CSV, migration idempotente
 
 ---
 
@@ -283,14 +348,24 @@ medicare-pro/
 ├── public/                 # Frontend SPA (servi statiquement par Node)
 │   ├── index.html
 │   ├── app.js              # Interface (JS vanilla, grille bento, mobile-first)
-│   └── app.css
+│   ├── app.css
+│   ├── secondaires.js      # Interface des fonctionnalités secondaires
+│   ├── secondaires.css
+│   ├── dossier.js          # Interface du dossier médical enrichi (graphiques SVG)
+│   ├── dossier.css
+│   ├── theme.js            # Bascule mode clair / sombre
+│   └── theme.css
 ├── server/                 # Backend Node.js
 │   ├── index.js            # Serveur HTTP + toutes les routes REST
 │   ├── db.js               # Accès PostgreSQL + schéma SQL
+│   ├── secondaires/        # Fonctionnalités secondaires (schema.js, routes.js)
+│   ├── dossier/            # Dossier médical enrichi (schema.js, routes.js)
 │   ├── seed.js             # Données de démonstration
 │   └── auth.js             # JWT + PBKDF2
 ├── test/
-│   └── api.test.js
+│   ├── api.test.js
+│   ├── secondaires.test.js
+│   └── dossier.test.js
 ├── data/
 │   └── uploads/            # Documents uploadés en téléconsultation
 ├── Dockerfile              # Image node:22-alpine

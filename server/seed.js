@@ -2,6 +2,8 @@
 // Données de démonstration. Usage : node server/seed.js [--reset]
 const { pool, initSchema } = require('./db');
 const { hashPassword } = require('./auth');
+const { applyPermissions, seedDemo } = require('./secondaires/schema');
+const dossier = require('./dossier/schema');
 
 async function main() {
   await initSchema();
@@ -9,7 +11,8 @@ async function main() {
   if (process.argv.includes('--reset')) {
     console.log('Remise à zéro de la base...');
     await pool.query(`
-      TRUNCATE infirmier_consulte, prestation, facture, ligne_prescription, prescription,
+      TRUNCATE mesure_medicale, mouvement_stock, resultat_analyse, hospitalisation_suivi, hospitalisation, lit, chambre,
+               infirmier_consulte, prestation, facture, ligne_prescription, prescription,
                medicament, document, tele_messages, teleconsultation, consultation,
                rendez_vous, allergie, antecedent, dossier_medical,
                pharmacien, infirmier, medecin, patient,
@@ -96,10 +99,10 @@ async function main() {
     await client.query('INSERT INTO medecin VALUES($1,$2,$3)', [med2, 'Cardiologie', 'ORD-6034']);
 
     const patients = [
-      ['Gueye', 'Awa', 'patient@medicare.pro', '1988-04-12', 'F', 'Dakar, Plateau', 'A+'],
-      ['Mbaye', 'Ousmane', 'patient2@medicare.pro', '1975-11-02', 'M', 'Dakar, Médina', 'O+'],
-      ['Thiam', 'Mariama', 'patient3@medicare.pro', '1995-07-23', 'F', 'Pikine', 'B+'],
-      ['Cissé', 'Pape', 'patient4@medicare.pro', '1962-01-30', 'M', 'Guédiawaye', 'AB-'],
+      ['Gueye', 'Awa', 'patient@medicare.pro', '1988-04-12', 'Féminin', 'Dakar, Plateau', 'A+'],
+      ['Mbaye', 'Ousmane', 'patient2@medicare.pro', '1975-11-02', 'Masculin', 'Dakar, Médina', 'O+'],
+      ['Thiam', 'Mariama', 'patient3@medicare.pro', '1995-07-23', 'Féminin', 'Pikine', 'B+'],
+      ['Cissé', 'Pape', 'patient4@medicare.pro', '1962-01-30', 'Masculin', 'Guédiawaye', 'AB-'],
     ];
     const P = [];
     let i = 0;
@@ -164,6 +167,12 @@ async function main() {
     }
     await facture(P[0].id, 'FAC-2026-0001', 'payee', [['Consultation de médecine interne', 'Consultation', 15000]]);
     await facture(P[3].id, 'FAC-2026-0002', 'emise', [['Consultation de cardiologie', 'Consultation', 20000], ['Électrocardiogramme', 'Examen', 12000]]);
+
+    // Fonctionnalités secondaires : permissions des nouveaux modules + données de démonstration
+    await applyPermissions(client);
+    await seedDemo(client);
+    await dossier.applyPermissions(client);
+    await dossier.seedDemo(client);
 
     await client.query('COMMIT');
     console.log('Base initialisée. Comptes de démonstration (mot de passe : medicare123) :');

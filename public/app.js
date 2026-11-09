@@ -259,12 +259,13 @@ function renderShell() {
   const mkTab = (n) => h('button', { class: 'tab', 'data-r': n[0], onclick: () => { location.hash = '#/' + n[0]; }, 'aria-label': n[1] }, icon(n[2]), n[1]);
   const userBox = h('div', { class: 'user' }, h('div', { class: 'avatar' }, initials(ME)),
     h('div', { class: 'grow' }, h('div', { class: 'small', style: 'font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis' }, ME.type === 'Medecin' ? 'Dr ' + ME.nom : `${ME.prenom} ${ME.nom}`), h('div', { class: 'small muted' }, ROLE_LABEL[ME.type] || ME.type)),
+    window.themeToggle(),
     h('button', { class: 'out', onclick: () => logout(), 'aria-label': 'Se déconnecter', title: 'Se déconnecter' }, icon('out')));
   $app.replaceChildren(h('div', { class: 'shell' },
     h('aside', { class: 'side' }, h('div', { class: 'brand' }, h('img', { src: 'logo.svg', alt: '' }), 'MediCare Pro'), h('div', { class: 'status' }, h('i'), 'Système opérationnel'), h('nav', null, nav.map(mkTab)), userBox),
     h('div', { class: 'content' },
       h('header', { class: 'top' }, h('div', { class: 'brand' }, h('img', { src: 'logo.svg', alt: '' }), 'MediCare Pro'),
-        h('button', { class: 'avatar', onclick: () => logout(), 'aria-label': 'Se déconnecter', title: 'Se déconnecter' }, initials(ME))),
+        h('div', { class: 'row-actions' }, window.themeToggle(), h('button', { class: 'avatar', onclick: () => logout(), 'aria-label': 'Se déconnecter', title: 'Se déconnecter' }, initials(ME)))),
       content),
     h('nav', { class: 'tabbar' }, nav.map(mkTab))));
   renderPage();
@@ -274,10 +275,11 @@ function renderPage() {
   stopTimers();
   const { name, arg } = route();
   const main = document.getElementById('main'); if (!main) return;
-  document.querySelectorAll('.tab').forEach((t) => t.classList.toggle('on', t.dataset.r === (name === 'dossier' && ME.type !== 'Patient' ? 'patients' : name === 'salle' ? 'tele' : name)));
+  document.querySelectorAll('.tab').forEach((t) => t.classList.toggle('on', t.dataset.r === (name === 'dossier' && ME.type !== 'Patient' ? 'patients' : name === 'salle' ? 'tele' : name === 'hospitalisation' ? 'hospitalisations' : name)));
   let view;
   if (name === 'dossier' && arg && ME.type !== 'Patient') view = pageDossier(Number(arg));
   else if (name === 'salle' && arg) view = pageSalle(Number(arg));
+  else if (name === 'hospitalisation' && arg && HAS('hospitalisation.consulter')) view = pageHospitalisation(Number(arg));
   else view = (PAGES[ME.type][name] || PAGES[ME.type][''])();
   main.replaceChildren(view);
   window.scrollTo(0, 0);
@@ -319,6 +321,7 @@ function dashMedecin() {
         statCard(d.stats.consultationsMois, 'Consultations ce mois', 'file', 'dark'),
         statCard(d.prescriptions.length, 'Prescriptions récentes', 'pill', 'green'),
         statCard(d.prochains.length, 'Rendez-vous à venir', 'users', ''),
+        dashHospitalises(d),
         h('div', { class: 'card c-6' }, h('div', { class: 'card-head' }, h('h2', null, "Agenda du jour"), h('a', { href: '#/rdv' }, 'Tout voir')),
           h('div', { class: 'list' }, d.agenda.length ? d.agenda.map((r) => agendaRow(r)) : emptyMsg('Journée libre.'))),
         h('div', { class: 'card c-6' }, h('div', { class: 'card-head' }, h('h2', null, 'Dossier médical — accès rapide')),
@@ -365,6 +368,7 @@ function dashPatient() {
       h('div', { class: 'card hello c-8' }, h('div', { class: 'who' }, h('div', { class: 'avatar' }, initials(ME)), h('span', { class: 'role-tag' }, 'Patient')), h('h1', null, `Bonjour ${ME.prenom}`), h('p', { class: 'muted', style: 'margin-top:6px' }, d.rdv.length ? `Prochain rendez-vous : ${fDT(d.rdv[0].dateHeure)} avec Dr ${d.rdv[0].medecin}.` : 'Aucun rendez-vous à venir.')),
       h('div', { class: 'card hero c-4' }, h('h2', null, 'Prendre rendez-vous'), h('p', null, 'Choisissez un médecin et un créneau.'), h('button', { class: 'btn', onclick: () => bookModal() }, 'Nouveau rendez-vous')),
       d.teleEnCours.length > 0 && h('div', { class: 'card c-12', style: 'border-color:rgba(61,220,151,.35);background:linear-gradient(135deg,rgba(61,220,151,.12),transparent),var(--surface)' }, h('div', { class: 'row between' }, h('div', null, h('span', { class: 'live' }, 'Téléconsultation en cours'), h('p', { style: 'margin-top:6px' }, 'Dr ' + d.teleEnCours[0].medecin + ' vous attend.')), h('button', { class: 'btn', onclick: () => { location.hash = '#/salle/' + d.teleEnCours[0].idConsultation; } }, 'Rejoindre'))),
+      dashHospitalisation(d),
       h('div', { class: 'card c-6' }, h('div', { class: 'card-head' }, h('h2', null, 'Mes rendez-vous'), h('a', { href: '#/rdv' }, 'Tout voir')), h('div', { class: 'list' }, d.rdv.length ? d.rdv.map(rdvItem) : emptyMsg('Aucun rendez-vous.'))),
       h('div', { class: 'card c-6' }, h('div', { class: 'card-head' }, h('h2', null, 'Mes ordonnances'), h('a', { href: '#/ordonnances' }, 'Tout voir')), d.ordonnances.length ? d.ordonnances.map((p) => rxCard(p)) : emptyMsg('Aucune ordonnance.')),
       h('div', { class: 'card c-12' }, h('div', { class: 'card-head' }, h('h2', null, 'Mes factures'), h('a', { href: '#/factures' }, 'Tout voir')), d.factures.length ? factureTable(d.factures, false) : emptyMsg('Aucune facture.'))));
@@ -380,7 +384,9 @@ function dashSimple() {
     if (d.type === 'Pharmacien') tiles = [tile(d.aTraiter, 'Prescriptions à traiter', 'amber', 'pill'), tile(d.traitees, 'Prescriptions traitées', 'green', 'pill')];
     else if (d.type === 'Comptable') tiles = [tile(d.emises, 'Factures en attente', 'amber', 'euro'), tile(d.payees, 'Factures payées', 'green', 'euro'), tile(money(d.montantAttendu), 'Montant en attente', 'tint', 'euro', true)];
     else if (d.type === 'Administrateur') tiles = [tile(d.utilisateurs, 'Comptes', 'tint', 'users'), tile(d.actifs, 'Comptes actifs', 'green', 'pulse'), tile(d.roles, 'Rôles', 'dark', 'shield')];
-    else { tiles = []; extra = h('div', { class: 'card c-12' }, h('div', { class: 'card-head' }, h('h2', null, 'Rendez-vous à venir'), h('a', { href: '#/rdv' }, 'Gérer')), h('div', { class: 'list' }, d.rdv.length ? d.rdv.map(rdvItem) : emptyMsg('Aucun rendez-vous.'))); }
+    else { tiles = []; extra = [dashHospitalises(d), h('div', { class: 'card c-12' }, h('div', { class: 'card-head' }, h('h2', null, 'Rendez-vous à venir'), h('a', { href: '#/rdv' }, 'Gérer')), h('div', { class: 'list' }, d.rdv.length ? d.rdv.map(rdvItem) : emptyMsg('Aucun rendez-vous.')))]; }
+    if (d.type === 'Pharmacien') extra = dashStock(d);
+    if (d.type === 'Administrateur') { tiles.push(statCard(`${d.lits.occupes} / ${d.lits.total}`, 'Lits occupés', 'bed', 'amber', null, true)); extra = dashLits(d); }
     return h('div', null, h('div', { class: 'bento' }, h('div', { class: 'card hello c-12' }, h('div', { class: 'who' }, h('div', { class: 'avatar' }, initials(ME)), h('span', { class: 'role-tag' }, ROLE_LABEL[ME.type])), h('h1', null, `Bonjour ${ME.prenom}`), h('p', { class: 'muted', style: 'margin-top:4px' }, 'Espace ' + (ROLE_LABEL[ME.type] || ME.type).toLowerCase())), tiles, extra));
   });
   return h('div', null, root);
@@ -537,52 +543,35 @@ function pageDossier(id, own) {
     const canEdit = ME.type === 'Medecin';
     return h('div', null,
       pageHead(`${p.prenom} ${p.nom}`, `Dossier créé le ${fDay(d.dateCreation)} · mis à jour le ${fDay(d.dateMiseAJour)}`,
-        h('div', { class: 'row' }, canEdit && h('button', { class: 'btn soft', onclick: () => completerModal(id) }, 'Compléter le dossier'), canEdit && h('button', { class: 'btn', onclick: () => consultationModal(id) }, 'Nouvelle consultation'), canEdit && h('button', { class: 'btn ghost', onclick: () => startTele(id) }, 'Téléconsultation'))),
+        h('div', { class: 'row' }, canEdit && h('button', { class: 'btn soft', onclick: () => completerModal(id, d) }, 'Compléter le dossier'), (canEdit || own) && h('button', { class: 'btn ghost', onclick: () => informationsModal(p) }, 'Modifier les informations'), canEdit && h('button', { class: 'btn', onclick: () => consultationModal(id) }, 'Nouvelle consultation'), canEdit && h('button', { class: 'btn ghost', onclick: () => startTele(id) }, 'Téléconsultation'), HAS('document.exporter') && h('button', { class: 'btn ghost', onclick: () => imprimerDossier(id) }, icon('printer'), 'Résumé'))),
       dossierTabs(d, p));
   });
   return root;
 }
 function dossierTabs(d, p) {
-  const overview = h('div', { class: 'bento' },
-    h('div', { class: 'card c-4' }, h('h2', { style: 'margin-bottom:8px' }, 'Informations personnelles'),
-      [['Naissance', p.dateNaissance ? fDay(p.dateNaissance) : '—'], ['Sexe', p.sexe || '—'], ['Adresse', p.adresse || '—'], ['Téléphone', p.telephone || '—'], ['E-mail', p.email]]
-        .map(([k, v]) => h('div', { class: 'kv' }, h('span', null, k), h('span', null, v)))),
-    h('div', { class: 'card c-8' },
-      h('div', { class: 'vital', style: 'margin-bottom:16px' }, h('div', { class: 'blood' }, d.groupeSanguin || '—'), h('div', null, h('h2', null, 'Groupe sanguin'), h('p', { class: 'small muted' }, d.groupeSanguin ? 'Renseigné au dossier' : 'Non renseigné'))),
-      h('h2', null, 'Allergies'), h('div', { class: 'chips', style: 'margin-top:10px' }, d.allergies.length ? d.allergies.map((a) => h('span', { class: 'chip alert' }, `${a.substance}${a.gravite ? ' · ' + a.gravite : ''}${a.reaction ? ' (' + a.reaction + ')' : ''}`)) : h('span', { class: 'muted' }, 'Aucune allergie connue')),
-      h('div', { class: 'section-title' }, 'Antécédents'), h('div', { class: 'chips' }, d.antecedents.length ? d.antecedents.map((a) => h('span', { class: 'chip' }, `${a.description}${a.date ? ' · ' + a.date.slice(0, 4) : ''}`)) : h('span', { class: 'muted' }, 'Aucun antécédent'))));
+  const overview = dossierOverview(d, p); // informations générales, allergies, antécédents (dossier.js)
   const history = h('div', { class: 'card' }, d.historique.length
     ? h('ol', { class: 'tl' }, d.historique.map((c) => h('li', { class: c.teleconsultation ? 'tele' : '' },
       h('div', { class: 'when' }, fDT(c.dateHeure)),
       h('div', { class: 'row between' }, h('div', { class: 'what' }, c.motif || 'Consultation'), c.teleconsultation ? h('span', { class: 'badge' }, 'Téléconsultation') : null),
       h('p', { class: 'small muted' }, `Dr ${c.medecin}${c.diagnostic ? ' · Diagnostic : ' + c.diagnostic : ''}`),
-      c.compteRendu && h('p', { class: 'small', style: 'margin-top:6px' }, c.compteRendu))))
+      c.compteRendu && h('p', { class: 'small', style: 'margin-top:6px' }, c.compteRendu),
+      HAS('document.exporter') && h('button', { class: 'btn sm ghost', style: 'margin-top:8px', onclick: () => printCompteRendu(c, d) }, icon('printer'), 'Imprimer le compte rendu'))))
     : emptyMsg('Aucune consultation enregistrée.'));
+  if (d.historique.length && HAS('document.exporter')) history.prepend(h('div', { class: 'row', style: 'justify-content:flex-end;margin-bottom:10px' }, h('button', { class: 'btn sm ghost', onclick: () => printHistorique(d) }, icon('printer'), "Imprimer l'historique")));
   history.hidden = true;
   const views = { apercu: overview, histo: history };
-  const btns = [['apercu', 'Aperçu'], ['histo', `Historique (${d.historique.length})`]].map(([k, l]) => h('button', { type: 'button', role: 'tab', 'aria-selected': k === 'apercu' ? 'true' : 'false', onclick: () => {
+  const tabs = [['apercu', 'Aperçu'], ['histo', `Historique (${d.historique.length})`]];
+  const lazy = {};
+  // Onglets des fonctionnalités secondaires (hospitalisations, analyses), construits à la première ouverture
+  for (const t of dossierExtraTabs(d, p)) { const el = h('div'); el.hidden = true; views[t.k] = el; lazy[t.k] = t.build; tabs.push([t.k, t.label]); }
+  const btns = tabs.map(([k, l]) => h('button', { type: 'button', role: 'tab', 'aria-selected': k === 'apercu' ? 'true' : 'false', onclick: () => {
     btns.forEach((b) => b.setAttribute('aria-selected', b.dataset.k === k ? 'true' : 'false'));
     Object.entries(views).forEach(([vk, el]) => { el.hidden = vk !== k; });
+    if (lazy[k]) { const build = lazy[k]; delete lazy[k]; mount(views[k], build); }
   }, 'data-k': k }, l));
-  return h('div', null, h('div', { class: 'tabs', role: 'tablist' }, btns), overview, history);
+  return h('div', null, h('div', { class: 'tabs', role: 'tablist' }, btns), ...Object.values(views));
 }
-function completerModal(id) {
-  const gs = h('select', null, h('option', { value: '' }, 'Inchangé'), ['A+', 'A-', 'B+', 'B-', 'AB+', 'AB-', 'O+', 'O-'].map((g) => h('option', { value: g }, g)));
-  const sub = h('input', { placeholder: 'Substance (ex. pénicilline)' }), rea = h('input', { placeholder: 'Réaction' }), gra = h('select', null, ['', 'Légère', 'Modérée', 'Sévère'].map((g) => h('option', { value: g }, g || 'Gravité')));
-  const adesc = h('input', { placeholder: 'Description (ex. diabète de type 2)' }), atype = h('select', null, ['Médical', 'Chirurgical', 'Familial'].map((g) => h('option', null, g)));
-  modal('Compléter le dossier', 'Renseignez uniquement ce que vous souhaitez ajouter.', h('div', null, field('Groupe sanguin', gs),
-    h('div', { class: 'section-title' }, 'Nouvelle allergie'), sub, h('div', { class: 'two' }, rea, gra),
-    h('div', { class: 'section-title' }, 'Nouvel antécédent'), h('div', { class: 'two' }, atype, adesc)),
-    (close) => [h('button', { class: 'btn ghost', onclick: close }, 'Annuler'), h('button', { class: 'btn', onclick: guard(async () => {
-      const body = {};
-      if (gs.value) body.groupeSanguin = gs.value;
-      if (sub.value.trim()) body.allergie = { substance: sub.value.trim(), reaction: rea.value.trim(), gravite: gra.value };
-      if (adesc.value.trim()) body.antecedent = { type: atype.value, description: adesc.value.trim() };
-      if (!Object.keys(body).length) throw new Error('Rien à enregistrer');
-      await post(`/api/patients/${id}/dossier/completer`, body); close(); toast('Dossier mis à jour'); renderPage();
-    }) }, 'Enregistrer')]);
-}
-
 // ---------- Consultation & prescription (séquence 2) ----------
 function consultationModal(idPatient, rdv, done) {
   const motif = h('input', { value: rdv?.motif || '', placeholder: 'Motif de consultation' });
@@ -634,6 +623,7 @@ function pagePrescriptions() {
     const rows = await get('/api/prescriptions');
     if (!rows.length) return h('div', { class: 'card' }, emptyMsg('Aucune prescription.'));
     return h('div', { class: 'bento' }, rows.map((p) => h('div', { class: 'card c-6' }, rxCard(p),
+      p.numeroOrdonnance && h('button', { class: 'btn sm ghost', style: 'margin-right:8px', onclick: () => printOrdonnance(p) }, icon('printer'), 'Imprimer'),
       ME.type === 'Pharmacien' && p.statut === 'ordonnance_generee' && h('button', { class: 'btn sm', onclick: guard(async () => { await post(`/api/prescriptions/${p.idPrescription}/traiter`); toast('Prescription traitée'); renderPage(); }) }, 'Traiter la prescription'),
       ME.type === 'Medecin' && p.statut === 'creee' && h('button', { class: 'btn sm soft', onclick: guard(async () => { await post(`/api/prescriptions/${p.idPrescription}/ordonnance`); toast('Ordonnance générée'); renderPage(); }) }, 'Générer l\'ordonnance'))));
   });
@@ -762,13 +752,14 @@ function pageSalle(id) {
 
 // ---------- Facturation ----------
 const factureTable = (rows, manage) => h('div', { class: 'table-wrap' }, h('table', null,
-  h('thead', null, h('tr', null, ['N°', ME.type === 'Patient' ? null : 'Patient', 'Émission', 'Prestations', 'Total', 'Statut', manage ? '' : null].filter((x) => x !== null).map((t) => h('th', null, t)))),
+  h('thead', null, h('tr', null, ['N°', ME.type === 'Patient' ? null : 'Patient', 'Émission', 'Prestations', 'Total', 'Statut', ''].filter((x) => x !== null).map((t) => h('th', null, t)))),
   h('tbody', null, rows.map((f) => h('tr', null, h('td', null, f.numero), ME.type !== 'Patient' && h('td', null, f.patient), h('td', null, fDay(f.dateEmission)),
     h('td', null, f.prestations.map((p) => h('div', { class: 'small' }, `${p.libelle} — ${money(p.tarif)}`))), h('td', null, h('strong', null, money(f.montantTotal))), h('td', null, badge(f.statut)),
-    manage && h('td', null, h('div', { class: 'row', style: 'justify-content:flex-end' },
-      f.statut === 'emise' && h('button', { class: 'btn sm soft', onclick: () => prestationModal(f) }, '+ Prestation'),
-      f.statut === 'emise' && h('button', { class: 'btn sm', onclick: guard(async () => { await post(`/api/factures/${f.idFacture}/statut`, { statut: 'payee' }); toast('Facture marquée payée'); renderPage(); }) }, 'Payée'),
-      f.statut === 'emise' && h('button', { class: 'btn sm danger', onclick: guard(async () => { if (confirm('Annuler cette facture ?')) { await post(`/api/factures/${f.idFacture}/statut`, { statut: 'annulee' }); renderPage(); } }) }, 'Annuler'))))))));
+    h('td', null, h('div', { class: 'row', style: 'justify-content:flex-end' },
+      h('button', { class: 'btn sm ghost', onclick: () => printFacture(f), 'aria-label': 'Imprimer la facture ' + f.numero }, icon('printer'), 'Imprimer'),
+      manage && f.statut === 'emise' && h('button', { class: 'btn sm soft', onclick: () => prestationModal(f) }, '+ Prestation'),
+      manage && f.statut === 'emise' && h('button', { class: 'btn sm', onclick: guard(async () => { await post(`/api/factures/${f.idFacture}/statut`, { statut: 'payee' }); toast('Facture marquée payée'); renderPage(); }) }, 'Payée'),
+      manage && f.statut === 'emise' && h('button', { class: 'btn sm danger', onclick: guard(async () => { if (confirm('Annuler cette facture ?')) { await post(`/api/factures/${f.idFacture}/statut`, { statut: 'annulee' }); renderPage(); } }) }, 'Annuler'))))))));
 function pageFactures() {
   const manage = ME.type === 'Comptable';
   const root = h('div', null, pageHead(manage ? 'Facturation' : 'Mes factures', manage ? 'Créez et suivez le statut des factures.' : 'Suivez le statut de vos factures.', manage && h('button', { class: 'btn', onclick: factureModal }, '+ Nouvelle facture')));

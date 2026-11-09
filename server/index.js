@@ -6,6 +6,8 @@ const path = require('node:path');
 const crypto = require('node:crypto');
 const { q, one, run, tx, txq, txone, txrun, initSchema, DATA_DIR } = require('./db');
 const { verifyPassword, sign, verify } = require('./auth');
+const secondaires = require('./secondaires/routes');
+const dossierMedical = require('./dossier/routes');
 
 const PUBLIC = path.join(__dirname, '..', 'public');
 const PORT = Number(process.env.PORT || 3000);
@@ -45,8 +47,8 @@ async function fullDossier(idPatient) {
   const patient = await one('SELECT u."idUtilisateur",u.nom,u.prenom,u.email,u.telephone,p.* FROM utilisateur u JOIN patient p ON p."idUtilisateur"=u."idUtilisateur" WHERE u."idUtilisateur"=?', idPatient);
   return {
     ...d, patient,
-    allergies: await q('SELECT * FROM allergie WHERE "idDossier"=?', d.idDossier),
-    antecedents: await q('SELECT * FROM antecedent WHERE "idDossier"=? ORDER BY date DESC', d.idDossier),
+    allergies: await q('SELECT * FROM allergie WHERE "idDossier"=? ORDER BY (statut=\'confirmee\') DESC, "idAllergie"', d.idDossier),
+    antecedents: await q('SELECT * FROM antecedent WHERE "idDossier"=? ORDER BY date DESC, "idAntecedent" DESC', d.idDossier),
     historique: await q(`SELECT c."idConsultation",c."dateHeure",c.motif,c.diagnostic,c."compteRendu",
                          u.nom||' '||u.prenom AS medecin, (t."idConsultation" IS NOT NULL) AS teleconsultation
                    FROM consultation c JOIN utilisateur u ON u."idUtilisateur"=c."idMedecin"
@@ -168,7 +170,7 @@ route('PUT', '/api/me', async ({ ctx, body }) => {
   return publicUser(await one('SELECT * FROM utilisateur WHERE "idUtilisateur"=?', ctx.user.idUtilisateur));
 });
 
-route('GET', '/api/dashboard', async ({ ctx }) => {
+async function dashboardBase(ctx) {
   const u = ctx.user, t = u.type, d0 = today();
   if (t === 'Medecin') {
     return {
@@ -198,6 +200,30 @@ route('GET', '/api/dashboard', async ({ ctx }) => {
   if (t === 'Pharmacien') return { type: t, aTraiter: (await one("SELECT COUNT(*) AS n FROM prescription WHERE statut='ordonnance_generee'")).n, traitees: (await one("SELECT COUNT(*) AS n FROM prescription WHERE statut='traitee'")).n };
   if (t === 'Comptable') return { type: t, emises: (await one("SELECT COUNT(*) AS n FROM facture WHERE statut='emise'")).n, payees: (await one("SELECT COUNT(*) AS n FROM facture WHERE statut='payee'")).n, montantAttendu: (await one("SELECT COALESCE(SUM(\"montantTotal\"),0) AS n FROM facture WHERE statut='emise'")).n };
   return { type: t, utilisateurs: (await one('SELECT COUNT(*) AS n FROM utilisateur')).n, actifs: (await one('SELECT COUNT(*) AS n FROM utilisateur WHERE actif=TRUE')).n, roles: (await one('SELECT COUNT(*) AS n FROM role')).n };
+}
+
+// Tableau de bord : socle principal + indicateurs des fonctionnalités secondaires (hospitalisations, lits, stock).
+const HOSP_DASH = `SELECT h."idHospitalisation", h."idPatient", h.motif, h."dateEntree", up.nom||' '||up.prenom AS patient, um.nom||' '||um.prenom AS medecin,
+    l.numero AS "litNumero", c.numero AS "chambreNumero", c.service
+  FROM hospitalisation h JOIN utilisateur up ON up."idUtilisateur"=h."idPatient" JOIN utilisateur um ON um."idUtilisateur"=h."idMedecin"
+  LEFT JOIN lit l ON l."idLit"=h."idLit" LEFT JOIN chambre c ON c."idChambre"=l."idChambre" WHERE h.statut='active'`;
+route('GET', '/api/dashboard', async ({ ctx }) => {
+  const d = await dashboardBase(ctx), t = ctx.user.type;
+  if (t === 'Patient') d.hospitalisation = (await one(HOSP_DASH + ' AND h."idPatient"=?', ctx.user.idUtilisateur)) || null;
+  if (t === 'Medecin' || t === 'Infirmier') {
+    const rows = await q(HOSP_DASH + (t === 'Medecin' ? ' AND h."idMedecin"=?' : '') + ' ORDER BY h."dateEntree" DESC LIMIT 50', ...(t === 'Medecin' ? [ctx.user.idUtilisateur] : []));
+    d.hospitalises = { total: rows.length, liste: rows.slice(0, 4) };
+  }
+  if (t === 'Pharmacien') {
+    const rows = await q('SELECT "idMedicament", nom, dosage, stock, "seuilAlerte" FROM medicament WHERE stock <= "seuilAlerte" ORDER BY stock, nom');
+    d.alertesStock = { total: rows.length, liste: rows.slice(0, 5) };
+  }
+  if (t === 'Administrateur') {
+    const l = await one(`SELECT COUNT(*) FILTER (WHERE l.actif)::int AS total, COUNT(*) FILTER (WHERE l.actif AND h."idHospitalisation" IS NOT NULL)::int AS occupes
+      FROM lit l LEFT JOIN hospitalisation h ON h."idLit"=l."idLit" AND h.statut='active'`);
+    d.lits = { total: l.total, occupes: l.occupes, libres: l.total - l.occupes };
+  }
+  return d;
 });
 
 // ---- Patients / dossier médical ----
@@ -212,18 +238,6 @@ route('GET', '/api/patients/:id/dossier', async ({ ctx, params }) => {
   if (ctx.user.type === 'Infirmier') await run('INSERT INTO infirmier_consulte VALUES(?,?,?)', ctx.user.idUtilisateur, dossier.idDossier, nowIso());
   return dossier;
 });
-route('POST', '/api/patients/:id/dossier/completer', async ({ ctx, params, body }) => {
-  requirePerm(ctx, 'dossier.completer');
-  const d = await dossierOf(params.id);
-  await tx(async (client) => {
-    if (body.groupeSanguin) await client.query('UPDATE dossier_medical SET "groupeSanguin"=$1 WHERE "idDossier"=$2', [body.groupeSanguin, d.idDossier]);
-    if (body.allergie) await client.query('INSERT INTO allergie("idDossier",substance,reaction,gravite) VALUES($1,$2,$3,$4)', [d.idDossier, need(body.allergie.substance, 'substance'), body.allergie.reaction || null, body.allergie.gravite || null]);
-    if (body.antecedent) await client.query('INSERT INTO antecedent("idDossier",type,description,date) VALUES($1,$2,$3,$4)', [d.idDossier, body.antecedent.type || null, need(body.antecedent.description, 'description'), body.antecedent.date || today()]);
-    await client.query('UPDATE dossier_medical SET "dateMiseAJour"=$1 WHERE "idDossier"=$2', [today(), d.idDossier]);
-  });
-  return fullDossier(params.id);
-});
-
 // ---- Rendez-vous ----
 route('GET', '/api/rdv', async ({ ctx }) => {
   const t = ctx.user.type, id = ctx.user.idUtilisateur;
@@ -450,7 +464,8 @@ route('POST', '/api/prescriptions/:id/traiter', async ({ ctx, params }) => {
   const p = await one('SELECT * FROM prescription WHERE "idPrescription"=?', params.id);
   if (!p) throw notFound();
   if (p.statut !== 'ordonnance_generee') throw bad("Seule une prescription dont l'ordonnance est générée peut être traitée");
-  await run(`UPDATE prescription SET statut='traitee', "idPharmacien"=? WHERE "idPrescription"=?`, ctx.user.idUtilisateur, params.id);
+  // Délivrance : décrémente le stock (dans la limite du disponible) et trace les mouvements, puis passe la prescription à « traitée ».
+  await tx((client) => secondaires.delivrer(client, Number(params.id), ctx.user.idUtilisateur));
   return prescriptionFull(await one(PRESC_SELECT + ' WHERE p."idPrescription"=?', params.id));
 });
 
@@ -495,6 +510,12 @@ route('POST', '/api/factures/:id/statut', async ({ ctx, params, body }) => {
   await run('UPDATE facture SET statut=? WHERE "idFacture"=?', body.statut, params.id);
   return factureFull(await one(FACT_SELECT + ' WHERE f."idFacture"=?', params.id));
 });
+
+// ---- Fonctionnalités secondaires : hospitalisations, lits, pharmacie complémentaire, analyses, statistiques, exports ----
+secondaires.register({ route, requirePerm, requireType, need, bad, notFound, forbidden, HttpError });
+
+// ---- Dossier médical enrichi : informations générales, antécédents, allergies, constantes vitales ----
+dossierMedical.register({ route, requirePerm, need, bad, notFound, forbidden, HttpError, dossierOf, assertDossierAccess, fullDossier });
 
 // ---- Administration : comptes, rôles, permissions ----
 route('GET', '/api/utilisateurs', async ({ ctx }) => {
