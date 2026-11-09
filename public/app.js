@@ -134,18 +134,20 @@ function renderLogin(msg, opts = {}) {
   if (opts.email) email.value = opts.email;
   const err = h('div', { class: 'err', hidden: true, role: 'alert' });
   const submit = h('button', { class: 'btn block', type: 'submit' }, 'Se connecter');
-  const form = h('form', { novalidate: true, onsubmit: async (e) => {
-    e.preventDefault(); err.hidden = true;
-    if (!email.value.trim() || !pw.value) { err.textContent = 'Saisissez votre e-mail et votre mot de passe.'; err.hidden = false; return; }
-    submit.classList.add('busy'); submit.setAttribute('aria-busy', 'true');
-    try {
-      const r = await api('POST', '/api/login', { email: email.value, motDePasse: pw.value });
-      session.token = r.token; ME = r.user; location.hash = ''; renderShell();
-    } catch (ex) {
-      err.textContent = ex.message; err.hidden = false; err.classList.remove('shake'); void err.offsetWidth; err.classList.add('shake');
-      submit.classList.remove('busy'); submit.removeAttribute('aria-busy');
+  const form = h('form', {
+    novalidate: true, onsubmit: async (e) => {
+      e.preventDefault(); err.hidden = true;
+      if (!email.value.trim() || !pw.value) { err.textContent = 'Saisissez votre e-mail et votre mot de passe.'; err.hidden = false; return; }
+      submit.classList.add('busy'); submit.setAttribute('aria-busy', 'true');
+      try {
+        const r = await api('POST', '/api/login', { email: email.value, motDePasse: pw.value });
+        session.token = r.token; ME = r.user; location.hash = ''; renderShell();
+      } catch (ex) {
+        err.textContent = ex.message; err.hidden = false; err.classList.remove('shake'); void err.offsetWidth; err.classList.add('shake');
+        submit.classList.remove('busy'); submit.removeAttribute('aria-busy');
+      }
     }
-  } },
+  },
     field('Adresse e-mail', email), field('Mot de passe', pw),
     h('button', { class: 'forgot', type: 'button', onclick: () => toast('Contactez un administrateur pour réinitialiser votre mot de passe.') }, 'Mot de passe oublié ?'),
     err, submit);
@@ -184,31 +186,33 @@ function renderRegister() {
   const globalErr = h('div', { class: 'err', hidden: true, role: 'alert' });
   const submit = h('button', { class: 'btn block heart', type: 'submit' }, icon('heart'), 'Créer mon compte patient');
   const fail = (key, msg, input) => { errs[key].textContent = msg; input.setAttribute('aria-invalid', 'true'); return input; };
-  const form = h('form', { novalidate: true, class: 'reg-grid', onsubmit: async (e) => {
-    e.preventDefault(); globalErr.hidden = true;
-    Object.values(errs).forEach((x) => { x.textContent = ''; });
-    [prenom, nom, naissance, tel, email, pw, conf].forEach((i) => i.removeAttribute('aria-invalid'));
-    let first = null;
-    const chk = (cond, key, msg, input) => { if (cond) { const i = fail(key, msg, input); first = first || i; } };
-    chk(!prenom.value.trim(), 'prenom', 'Saisissez votre prénom.', prenom);
-    chk(!nom.value.trim(), 'nom', 'Saisissez votre nom.', nom);
-    chk(!naissance.value, 'naissance', 'Indiquez votre date de naissance.', naissance);
-    chk(naissance.value && naissance.value > naissance.max, 'naissance', 'La date ne peut pas être dans le futur.', naissance);
-    chk(tel.value.trim() && !/^[+\d][\d\s().-]{5,19}$/.test(tel.value.trim()), 'tel', 'Numéro de téléphone invalide.', tel);
-    chk(!/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(email.value.trim()), 'email', 'Saisissez une adresse e-mail valide.', email);
-    chk(pw.value.length < 8, 'pw', '8 caractères minimum.', pw);
-    chk(conf.value !== pw.value, 'conf', 'Les mots de passe ne correspondent pas.', conf);
-    if (first) { first.focus(); return; }
-    submit.classList.add('busy'); submit.setAttribute('aria-busy', 'true');
-    try {
-      const r = await api('POST', '/api/inscription', { prenom: prenom.value.trim(), nom: nom.value.trim(), dateNaissance: naissance.value, telephone: tel.value.trim() || undefined, email: email.value.trim(), motDePasse: pw.value, confirmation: conf.value });
-      location.hash = '';
-      renderLogin(null, { ok: 'Compte créé. Connectez-vous pour accéder à votre espace patient.', email: r.email });
-    } catch (ex) {
-      globalErr.textContent = ex.message; globalErr.hidden = false; globalErr.classList.remove('shake'); void globalErr.offsetWidth; globalErr.classList.add('shake');
-      submit.classList.remove('busy'); submit.removeAttribute('aria-busy');
+  const form = h('form', {
+    novalidate: true, class: 'reg-grid', onsubmit: async (e) => {
+      e.preventDefault(); globalErr.hidden = true;
+      Object.values(errs).forEach((x) => { x.textContent = ''; });
+      [prenom, nom, naissance, tel, email, pw, conf].forEach((i) => i.removeAttribute('aria-invalid'));
+      let first = null;
+      const chk = (cond, key, msg, input) => { if (cond) { const i = fail(key, msg, input); first = first || i; } };
+      chk(!prenom.value.trim(), 'prenom', 'Saisissez votre prénom.', prenom);
+      chk(!nom.value.trim(), 'nom', 'Saisissez votre nom.', nom);
+      chk(!naissance.value, 'naissance', 'Indiquez votre date de naissance.', naissance);
+      chk(naissance.value && naissance.value > naissance.max, 'naissance', 'La date ne peut pas être dans le futur.', naissance);
+      chk(tel.value.trim() && !/^[+\d][\d\s().-]{5,19}$/.test(tel.value.trim()), 'tel', 'Numéro de téléphone invalide.', tel);
+      chk(!/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(email.value.trim()), 'email', 'Saisissez une adresse e-mail valide.', email);
+      chk(pw.value.length < 8, 'pw', '8 caractères minimum.', pw);
+      chk(conf.value !== pw.value, 'conf', 'Les mots de passe ne correspondent pas.', conf);
+      if (first) { first.focus(); return; }
+      submit.classList.add('busy'); submit.setAttribute('aria-busy', 'true');
+      try {
+        const r = await api('POST', '/api/inscription', { prenom: prenom.value.trim(), nom: nom.value.trim(), dateNaissance: naissance.value, telephone: tel.value.trim() || undefined, email: email.value.trim(), motDePasse: pw.value, confirmation: conf.value });
+        location.hash = '';
+        renderLogin(null, { ok: 'Compte créé. Connectez-vous pour accéder à votre espace patient.', email: r.email });
+      } catch (ex) {
+        globalErr.textContent = ex.message; globalErr.hidden = false; globalErr.classList.remove('shake'); void globalErr.offsetWidth; globalErr.classList.add('shake');
+        submit.classList.remove('busy'); submit.removeAttribute('aria-busy');
+      }
     }
-  } },
+  },
     fld('prenom', 'Prénom *', prenom, null), fld('nom', 'Nom *', nom, null),
     fld('naissance', 'Date de naissance *', naissance, null), fld('tel', 'Téléphone', tel, 'tel'),
     fld('email', 'Email *', email, 'mail', 'full'),
@@ -226,7 +230,7 @@ function renderRegister() {
 }
 function logout(expired) {
   stopTimers();
-  api('POST', '/api/logout').catch(() => {});
+  api('POST', '/api/logout').catch(() => { });
   session.token = null; ME = null; location.hash = '';
   renderLogin(expired === true ? 'Session expirée, veuillez vous reconnecter.' : null);
 }
@@ -421,11 +425,13 @@ function reporterModal(r, done) {
   const date = h('input', { type: 'datetime-local', min: toLocalInput(new Date()), step: 900, value: toLocalInput(r.dateHeure) });
   modal('Reporter le rendez-vous', `${r.patient} · actuellement le ${fDT(r.dateHeure)}`,
     h('div', null, field('Nouvelle date et heure', date), h('p', { class: 'small muted', style: 'margin-top:10px' }, 'Le rendez-vous repasse à « Planifié » et le rappel pourra être renvoyé.')),
-    (close) => [h('button', { class: 'btn ghost', onclick: close }, 'Annuler'), h('button', { class: 'btn', onclick: guard(async () => {
-      if (!date.value) throw new Error('Choisissez une date et une heure');
-      await post(`/api/rdv/${r.idRdv}/reporter`, { dateHeure: new Date(date.value).toISOString() });
-      close(); toast('Rendez-vous reporté'); done();
-    }) }, 'Reporter')]);
+    (close) => [h('button', { class: 'btn ghost', onclick: close }, 'Annuler'), h('button', {
+      class: 'btn', onclick: guard(async () => {
+        if (!date.value) throw new Error('Choisissez une date et une heure');
+        await post(`/api/rdv/${r.idRdv}/reporter`, { dateHeure: new Date(date.value).toISOString() });
+        close(); toast('Rendez-vous reporté'); done();
+      })
+    }, 'Reporter')]);
 }
 function rdvActions(r, reload) {
   if (!actifRdv(r)) return [];
@@ -507,8 +513,8 @@ function bookModal(done) {
   const seg = h('div', { class: 'seg', role: 'radiogroup', 'aria-label': 'Type de rendez-vous' }, [['consultation', 'Consultation', 'En cabinet, sur place', 'cal'], ['teleconsultation', 'Téléconsultation', 'Par vidéo, à distance', 'video']].map(([v, t, sub, ic]) =>
     h('label', { class: 'seg-opt', 'data-v': v }, h('input', { type: 'radio', name: 'typerdv', value: v, checked: v === typeVal, onchange: () => { typeVal = v; syncType(); } }), icon(ic), h('span', null, h('b', null, t), h('small', null, sub)))));
   syncType();
-  get('/api/medecins').then((m) => { med.replaceChildren(h('option', { value: '' }, 'Choisir un médecin'), ...m.map((x) => h('option', { value: x.idUtilisateur }, `Dr ${x.prenom} ${x.nom} — ${x.specialite || ''}`))); if (ME.type === 'Medecin') med.value = String(ME.idUtilisateur); }).catch(() => {});
-  if (!isPatient) get('/api/patients').then((m) => pat.replaceChildren(h('option', { value: '' }, 'Choisir un patient'), ...m.map((x) => h('option', { value: x.idUtilisateur }, `${x.prenom} ${x.nom}`)))).catch(() => {});
+  get('/api/medecins').then((m) => { med.replaceChildren(h('option', { value: '' }, 'Choisir un médecin'), ...m.map((x) => h('option', { value: x.idUtilisateur }, `Dr ${x.prenom} ${x.nom} — ${x.specialite || ''}`))); if (ME.type === 'Medecin') med.value = String(ME.idUtilisateur); }).catch(() => { });
+  if (!isPatient) get('/api/patients').then((m) => pat.replaceChildren(h('option', { value: '' }, 'Choisir un patient'), ...m.map((x) => h('option', { value: x.idUtilisateur }, `${x.prenom} ${x.nom}`)))).catch(() => { });
   const check = guard(async () => {
     if (!med.value || !date.value) { info.textContent = ''; return; }
     const r = await get(`/api/rdv/disponibilite?medecin=${med.value}&dateHeure=${encodeURIComponent(new Date(date.value).toISOString())}`);
@@ -518,12 +524,14 @@ function bookModal(done) {
   med.addEventListener('change', check); date.addEventListener('change', check);
   modal('Nouveau rendez-vous', 'Le système vérifie la disponibilité du médecin avant de planifier.',
     h('div', null, h('div', { class: 'f-label' }, 'Type de rendez-vous'), seg, typeHint, !isPatient && field('Patient', pat), field('Médecin', med), field('Date et heure', date), info, field('Motif', motif)),
-    (close) => [h('button', { class: 'btn ghost', onclick: close }, 'Annuler'), h('button', { class: 'btn', onclick: guard(async () => {
-      if (!isPatient && !pat.value) throw new Error('Choisissez un patient');
-      if (!date.value) throw new Error('Choisissez une date et une heure');
-      await post('/api/rdv', { idPatient: pat.value || undefined, idMedecin: Number(med.value), dateHeure: new Date(date.value).toISOString(), motif: motif.value.trim(), type: typeVal });
-      close(); toast(typeVal === 'teleconsultation' ? 'Téléconsultation planifiée' : 'Rendez-vous planifié'); done ? done() : renderPage();
-    }) }, 'Planifier')]);
+    (close) => [h('button', { class: 'btn ghost', onclick: close }, 'Annuler'), h('button', {
+      class: 'btn', onclick: guard(async () => {
+        if (!isPatient && !pat.value) throw new Error('Choisissez un patient');
+        if (!date.value) throw new Error('Choisissez une date et une heure');
+        await post('/api/rdv', { idPatient: pat.value || undefined, idMedecin: Number(med.value), dateHeure: new Date(date.value).toISOString(), motif: motif.value.trim(), type: typeVal });
+        close(); toast(typeVal === 'teleconsultation' ? 'Téléconsultation planifiée' : 'Rendez-vous planifié'); done ? done() : renderPage();
+      })
+    }, 'Planifier')]);
 }
 
 // ---------- Patients & dossier médical ----------
@@ -543,7 +551,7 @@ function pageDossier(id, own) {
     const canEdit = ME.type === 'Medecin';
     return h('div', null,
       pageHead(`${p.prenom} ${p.nom}`, `Dossier créé le ${fDay(d.dateCreation)} · mis à jour le ${fDay(d.dateMiseAJour)}`,
-        h('div', { class: 'row' }, canEdit && h('button', { class: 'btn soft', onclick: () => completerModal(id, d) }, 'Compléter le dossier'), (canEdit || own) && h('button', { class: 'btn ghost', onclick: () => informationsModal(p) }, 'Modifier les informations'), canEdit && h('button', { class: 'btn', onclick: () => consultationModal(id) }, 'Nouvelle consultation'), canEdit && h('button', { class: 'btn ghost', onclick: () => startTele(id) }, 'Téléconsultation'), HAS('document.exporter') && h('button', { class: 'btn ghost', onclick: () => imprimerDossier(id) }, icon('printer'), 'Résumé'))),
+        h('div', { class: 'row' }, canEdit && h('button', { class: 'btn soft', onclick: () => completerModal(id) }, 'Compléter le dossier'), canEdit && h('button', { class: 'btn', onclick: () => consultationModal(id) }, 'Nouvelle consultation'), canEdit && h('button', { class: 'btn ghost', onclick: () => startTele(id) }, 'Téléconsultation'))),
       dossierTabs(d, p));
   });
   return root;
@@ -565,23 +573,46 @@ function dossierTabs(d, p) {
   const lazy = {};
   // Onglets des fonctionnalités secondaires (hospitalisations, analyses), construits à la première ouverture
   for (const t of dossierExtraTabs(d, p)) { const el = h('div'); el.hidden = true; views[t.k] = el; lazy[t.k] = t.build; tabs.push([t.k, t.label]); }
-  const btns = tabs.map(([k, l]) => h('button', { type: 'button', role: 'tab', 'aria-selected': k === 'apercu' ? 'true' : 'false', onclick: () => {
-    btns.forEach((b) => b.setAttribute('aria-selected', b.dataset.k === k ? 'true' : 'false'));
-    Object.entries(views).forEach(([vk, el]) => { el.hidden = vk !== k; });
-    if (lazy[k]) { const build = lazy[k]; delete lazy[k]; mount(views[k], build); }
-  }, 'data-k': k }, l));
-  return h('div', null, h('div', { class: 'tabs', role: 'tablist' }, btns), ...Object.values(views));
+  const btns = tabs.map(([k, l]) => h('button', {
+    type: 'button', role: 'tab', 'aria-selected': k === 'apercu' ? 'true' : 'false', onclick: () => {
+      btns.forEach((b) => b.setAttribute('aria-selected', b.dataset.k === k ? 'true' : 'false'));
+      Object.entries(views).forEach(([vk, el]) => { el.hidden = vk !== k; });
+      if (lazy[k]) { const build = lazy[k]; delete lazy[k]; mount(views[k], build); }
+    }, 'data-k': k
+  }, l));
+  return h('div', null, h('div', { class: 'tabs', role: 'tablist' }, btns), overview, history);
 }
+function completerModal(id) {
+  const gs = h('select', null, h('option', { value: '' }, 'Inchangé'), ['A+', 'A-', 'B+', 'B-', 'AB+', 'AB-', 'O+', 'O-'].map((g) => h('option', { value: g }, g)));
+  const sub = h('input', { placeholder: 'Substance (ex. pénicilline)' }), rea = h('input', { placeholder: 'Réaction' }), gra = h('select', null, ['', 'Légère', 'Modérée', 'Sévère'].map((g) => h('option', { value: g }, g || 'Gravité')));
+  const adesc = h('input', { placeholder: 'Description (ex. diabète de type 2)' }), atype = h('select', null, ['Médical', 'Chirurgical', 'Familial'].map((g) => h('option', null, g)));
+  modal('Compléter le dossier', 'Renseignez uniquement ce que vous souhaitez ajouter.', h('div', null, field('Groupe sanguin', gs),
+    h('div', { class: 'section-title' }, 'Nouvelle allergie'), sub, h('div', { class: 'two' }, rea, gra),
+    h('div', { class: 'section-title' }, 'Nouvel antécédent'), h('div', { class: 'two' }, atype, adesc)),
+    (close) => [h('button', { class: 'btn ghost', onclick: close }, 'Annuler'), h('button', {
+      class: 'btn', onclick: guard(async () => {
+        const body = {};
+        if (gs.value) body.groupeSanguin = gs.value;
+        if (sub.value.trim()) body.allergie = { substance: sub.value.trim(), reaction: rea.value.trim(), gravite: gra.value };
+        if (adesc.value.trim()) body.antecedent = { type: atype.value, description: adesc.value.trim() };
+        if (!Object.keys(body).length) throw new Error('Rien à enregistrer');
+        await post(`/api/patients/${id}/dossier/completer`, body); close(); toast('Dossier mis à jour'); renderPage();
+      })
+    }, 'Enregistrer')]);
+}
+
 // ---------- Consultation & prescription (séquence 2) ----------
 function consultationModal(idPatient, rdv, done) {
   const motif = h('input', { value: rdv?.motif || '', placeholder: 'Motif de consultation' });
   const diag = h('input', { placeholder: 'Diagnostic' });
   const notes = h('textarea', { placeholder: 'Notes cliniques' });
   const body = h('div', null, rdv && h('p', { class: 'small muted', style: 'margin-top:6px' }, `Rendez-vous du ${fDT(rdv.dateHeure)} — ${rdv.patient}`), field('Motif', motif), field('Diagnostic', diag), field('Notes', notes));
-  const close = modal('Réaliser une consultation', 'Étape 1 : enregistrer la consultation.', body, (c) => [h('button', { class: 'btn ghost', onclick: c }, 'Annuler'), h('button', { class: 'btn', onclick: guard(async () => {
-    const c1 = await post('/api/consultations', { idPatient, idRdv: rdv?.idRdv, motif: motif.value.trim(), diagnostic: diag.value.trim(), notes: notes.value.trim() });
-    c(); toast('Consultation enregistrée'); suiteConsultation(c1, done);
-  }) }, 'Enregistrer')]);
+  const close = modal('Réaliser une consultation', 'Étape 1 : enregistrer la consultation.', body, (c) => [h('button', { class: 'btn ghost', onclick: c }, 'Annuler'), h('button', {
+    class: 'btn', onclick: guard(async () => {
+      const c1 = await post('/api/consultations', { idPatient, idRdv: rdv?.idRdv, motif: motif.value.trim(), diagnostic: diag.value.trim(), notes: notes.value.trim() });
+      c(); toast('Consultation enregistrée'); suiteConsultation(c1, done);
+    })
+  }, 'Enregistrer')]);
   return close;
 }
 function suiteConsultation(c, done) {
@@ -604,12 +635,14 @@ async function prescriptionModal(idConsultation, done) {
   addLine();
   modal('Nouvelle prescription', 'Une prescription contient au moins une ligne.', h('div', null, lines, h('button', { class: 'btn sm ghost', style: 'margin-top:10px', onclick: addLine }, '+ Ajouter un médicament'), field('Instructions', instr)), (close) => [
     h('button', { class: 'btn ghost', onclick: close }, 'Annuler'),
-    h('button', { class: 'btn', onclick: guard(async () => {
-      const ls = [...lines.children].map((b) => ({ idMedicament: Number(b.querySelector('[data-k=m]').value), posologie: b.querySelector('[data-k=p]').value.trim(), duree: b.querySelector('[data-k=d]').value, quantite: b.querySelector('[data-k=q]').value }));
-      const p = await post('/api/prescriptions', { idConsultation, instructions: instr.value.trim(), lignes: ls });
-      await post(`/api/prescriptions/${p.idPrescription}/ordonnance`);
-      close(); toast('Prescription créée et ordonnance générée'); done ? done() : renderPage();
-    }) }, 'Créer et générer l\'ordonnance')]);
+    h('button', {
+      class: 'btn', onclick: guard(async () => {
+        const ls = [...lines.children].map((b) => ({ idMedicament: Number(b.querySelector('[data-k=m]').value), posologie: b.querySelector('[data-k=p]').value.trim(), duree: b.querySelector('[data-k=d]').value, quantite: b.querySelector('[data-k=q]').value }));
+        const p = await post('/api/prescriptions', { idConsultation, instructions: instr.value.trim(), lignes: ls });
+        await post(`/api/prescriptions/${p.idPrescription}/ordonnance`);
+        close(); toast('Prescription créée et ordonnance générée'); done ? done() : renderPage();
+      })
+    }, 'Créer et générer l\'ordonnance')]);
 }
 function rxCard(p, short) {
   return h('div', { class: 'rx' }, h('div', { class: 'h' }, h('strong', null, short || ME.type !== 'Patient' ? p.patient : (p.numeroOrdonnance || 'Prescription')), badge(p.statut)),
@@ -638,9 +671,11 @@ async function startTele(idPatient) {
       const pats = await get('/api/patients');
       const sel = h('select', null, pats.map((p) => h('option', { value: p.idUtilisateur }, `${p.prenom} ${p.nom}`)));
       const motif = h('input', { placeholder: 'Motif (facultatif)' });
-      return modal('Démarrer une téléconsultation', 'Le patient pourra rejoindre la salle depuis son espace.', h('div', null, field('Patient', sel), field('Motif', motif)), (close) => [h('button', { class: 'btn ghost', onclick: close }, 'Annuler'), h('button', { class: 'btn', onclick: guard(async () => {
-        const t = await post('/api/tele/demarrer', { idPatient: Number(sel.value), motif: motif.value.trim() || undefined }); close(); location.hash = '#/salle/' + t.idConsultation;
-      }) }, 'Ouvrir la salle')]);
+      return modal('Démarrer une téléconsultation', 'Le patient pourra rejoindre la salle depuis son espace.', h('div', null, field('Patient', sel), field('Motif', motif)), (close) => [h('button', { class: 'btn ghost', onclick: close }, 'Annuler'), h('button', {
+        class: 'btn', onclick: guard(async () => {
+          const t = await post('/api/tele/demarrer', { idPatient: Number(sel.value), motif: motif.value.trim() || undefined }); close(); location.hash = '#/salle/' + t.idConsultation;
+        })
+      }, 'Ouvrir la salle')]);
     }
     const t = await post('/api/tele/demarrer', { idPatient: pid }); location.hash = '#/salle/' + t.idConsultation;
   } catch (e) { toast(e.message, true); }
@@ -665,7 +700,7 @@ function pageTeleList() {
   };
   list.append(loading());
   load().catch((e) => list.replaceChildren(h('div', { class: 'err' }, e.message)));
-  timers.push(setInterval(() => load().catch(() => {}), 4000)); // le patient voit la salle apparaître sans recharger
+  timers.push(setInterval(() => load().catch(() => { }), 4000)); // le patient voit la salle apparaître sans recharger
   return root;
 }
 function pageSalle(id) {
@@ -727,7 +762,7 @@ function pageSalle(id) {
       stage.replaceChildren(h('iframe', { class: 'visio-frame', src: visioUrl(), title: 'Visioconférence de la téléconsultation', allow: 'camera; microphone; display-capture; fullscreen; autoplay; clipboard-write', referrerpolicy: 'no-referrer' }));
       ctlBar.replaceChildren(
         h('button', { class: 'btn danger', onclick: leave }, 'Quitter l\'appel'),
-        h('button', { class: 'btn ghost', onclick: () => { if (stage.requestFullscreen) stage.requestFullscreen().catch(() => {}); } }, 'Plein écran'),
+        h('button', { class: 'btn ghost', onclick: () => { if (stage.requestFullscreen) stage.requestFullscreen().catch(() => { }); } }, 'Plein écran'),
         tabLink('btn ghost'));
     } else if (key === 'pre') {
       stage.replaceChildren(h('div', { class: 'face' }, h('div', { class: 'big-av' }, avatarOf(other)), h('div', { class: 'name' }, other),
@@ -746,7 +781,7 @@ function pageSalle(id) {
       h('form', { class: 'row', style: 'margin-top:12px;flex-wrap:nowrap', onsubmit: (e) => { e.preventDefault(); send(); } }, input, h('button', { class: 'btn', type: 'submit' }, 'Envoyer'))),
     h('div', { class: 'card c-5' }, h('div', { class: 'card-head' }, h('h2', null, 'Échanger des documents'), h('label', { class: 'btn sm soft', for: 'file-up', style: 'cursor:pointer' }, '+ Ajouter')), file, docs)));
   refresh().catch((e) => { head.replaceChildren(h('div', { class: 'err' }, e.message)); });
-  timers.push(setInterval(() => refresh().catch(() => {}), 3000));
+  timers.push(setInterval(() => refresh().catch(() => { }), 3000));
   return root;
 }
 
@@ -773,10 +808,12 @@ async function factureModal() {
   const lines = h('div');
   const add = () => lines.append(h('div', { class: 'line-builder' }, h('input', { 'data-k': 'l', placeholder: 'Libellé de la prestation' }), h('div', { class: 'two' }, h('input', { 'data-k': 't', placeholder: 'Type (Consultation, Examen…)' }), h('input', { 'data-k': 'p', type: 'number', min: 0, placeholder: 'Tarif (FCFA)' }))));
   add();
-  modal('Nouvelle facture', 'Une facture regroupe au moins une prestation.', h('div', null, field('Patient', sel), field('Échéance', ech), lines, h('button', { class: 'btn sm ghost', style: 'margin-top:10px', onclick: add }, '+ Ajouter une prestation')), (close) => [h('button', { class: 'btn ghost', onclick: close }, 'Annuler'), h('button', { class: 'btn', onclick: guard(async () => {
-    const prestations = [...lines.children].map((b) => ({ libelle: b.querySelector('[data-k=l]').value.trim(), type: b.querySelector('[data-k=t]').value.trim(), tarif: b.querySelector('[data-k=p]').value })).filter((p) => p.libelle);
-    await post('/api/factures', { idPatient: Number(sel.value), dateEcheance: ech.value || undefined, prestations }); close(); toast('Facture créée'); renderPage();
-  }) }, 'Créer la facture')]);
+  modal('Nouvelle facture', 'Une facture regroupe au moins une prestation.', h('div', null, field('Patient', sel), field('Échéance', ech), lines, h('button', { class: 'btn sm ghost', style: 'margin-top:10px', onclick: add }, '+ Ajouter une prestation')), (close) => [h('button', { class: 'btn ghost', onclick: close }, 'Annuler'), h('button', {
+    class: 'btn', onclick: guard(async () => {
+      const prestations = [...lines.children].map((b) => ({ libelle: b.querySelector('[data-k=l]').value.trim(), type: b.querySelector('[data-k=t]').value.trim(), tarif: b.querySelector('[data-k=p]').value })).filter((p) => p.libelle);
+      await post('/api/factures', { idPatient: Number(sel.value), dateEcheance: ech.value || undefined, prestations }); close(); toast('Facture créée'); renderPage();
+    })
+  }, 'Créer la facture')]);
 }
 function prestationModal(f) {
   const l = h('input', { placeholder: 'Libellé' }), t = h('input', { placeholder: 'Type' }), p = h('input', { type: 'number', min: 0, placeholder: 'Tarif (FCFA)' });
@@ -801,11 +838,13 @@ function userModal(u) {
   const nom = h('input', { value: edit ? u.nom : '' }), prenom = h('input', { value: edit ? u.prenom : '' }), email = h('input', { type: 'email', value: edit ? u.email : '' }), tel = h('input', { value: edit ? u.telephone || '' : '' });
   const pw = h('input', { type: 'password', autocomplete: 'new-password', placeholder: edit ? 'Laisser vide pour ne pas changer' : '8 caractères minimum' });
   const extra = h('input', { placeholder: 'Spécialité (médecin) / service (infirmier)…' });
-  modal(edit ? 'Modifier le compte' : 'Nouveau compte', null, h('div', null, field('Type de compte', type), h('div', { class: 'two' }, field('Prénom', prenom), field('Nom', nom)), field('E-mail', email), field('Téléphone', tel), field('Mot de passe', pw), !edit && field('Complément', extra)), (close) => [h('button', { class: 'btn ghost', onclick: close }, 'Annuler'), h('button', { class: 'btn', onclick: guard(async () => {
-    if (edit) await api('PUT', '/api/utilisateurs/' + u.idUtilisateur, { nom: nom.value.trim(), prenom: prenom.value.trim(), email: email.value.trim(), telephone: tel.value.trim(), motDePasse: pw.value || undefined });
-    else await post('/api/utilisateurs', { type: type.value, nom: nom.value.trim(), prenom: prenom.value.trim(), email: email.value.trim(), telephone: tel.value.trim(), motDePasse: pw.value, specialite: extra.value, service: extra.value });
-    close(); toast(edit ? 'Compte modifié' : 'Compte créé'); renderPage();
-  }) }, 'Enregistrer')]);
+  modal(edit ? 'Modifier le compte' : 'Nouveau compte', null, h('div', null, field('Type de compte', type), h('div', { class: 'two' }, field('Prénom', prenom), field('Nom', nom)), field('E-mail', email), field('Téléphone', tel), field('Mot de passe', pw), !edit && field('Complément', extra)), (close) => [h('button', { class: 'btn ghost', onclick: close }, 'Annuler'), h('button', {
+    class: 'btn', onclick: guard(async () => {
+      if (edit) await api('PUT', '/api/utilisateurs/' + u.idUtilisateur, { nom: nom.value.trim(), prenom: prenom.value.trim(), email: email.value.trim(), telephone: tel.value.trim(), motDePasse: pw.value || undefined });
+      else await post('/api/utilisateurs', { type: type.value, nom: nom.value.trim(), prenom: prenom.value.trim(), email: email.value.trim(), telephone: tel.value.trim(), motDePasse: pw.value, specialite: extra.value, service: extra.value });
+      close(); toast(edit ? 'Compte modifié' : 'Compte créé'); renderPage();
+    })
+  }, 'Enregistrer')]);
 }
 function pageRoles() {
   const root = h('div', null, pageHead('Rôles et permissions', 'Chaque utilisateur a un rôle ; un rôle accorde des permissions.'));
